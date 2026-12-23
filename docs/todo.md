@@ -2,7 +2,26 @@
 
 Living list. Newest decisions at the top of each section; check items off as they ship.
 
-## Now: email alerts
+## Now: turn on Google sign-in (code is live; about 15 min of setup)
+
+The "Sign in" button stays hidden until step 3 is done, so nothing looks broken meanwhile.
+
+1. **Google Cloud Console → APIs & Services → OAuth consent screen** (Google Auth Platform):
+   - Choose External. App name `sift`, your support email. Default scopes only (email, profile, openid).
+   - Audience: leave it in **Testing** and add each friend's Google email under *Test users* (up to 100). Only they can sign in.
+2. **Credentials → Create credentials → OAuth client ID → Web application:**
+   - Authorized JavaScript origins: `https://sift.bhtran.com`
+   - Authorized redirect URIs: `https://nscvycofkdfphjffsspg.supabase.co/auth/v1/callback`
+   - Copy the **Client ID** and **Client secret**.
+3. **Supabase → Authentication → Sign In / Providers → Google:** enable it, paste the ID and secret, save.
+4. **Supabase → Authentication → URL Configuration:**
+   - Site URL: `https://sift.bhtran.com`
+   - Redirect URLs: add `https://sift.bhtran.com/**` and `http://localhost:3000/**`
+5. Recommended: **Supabase → Sign In / Providers → Email:** turn it off. sift doesn't use email/password, and leaving it on lets anyone create accounts through Supabase's API.
+
+Then: open sift.bhtran.com, click **Sign in**, and tell me. I'll check the signed-in menu and the sync.
+
+## Next: email alerts
 
 Decided (2026-11-09):
 
@@ -30,6 +49,8 @@ Decided (2026-11-09):
 - [ ] Blocked careers sites (Radancy, Taleo, etc.): bespoke JSON adapters, one company at a time. See `docs/coverage-report.md`.
 
 ## Done
+
+- [x] 2026-12-23: Optional Google sign-in (Supabase Auth). A signed-in user's companies, résumé skills and tracker sync to the account, and the first sign-in copies in what the browser already had. Anonymous use is unchanged.
 
 - [x] 2026-11-09: UI revisions: light/dark toggle (follows OS until clicked); removed Tags and Tiers filters and the T1 badge; fixed-grid filter bar (no reflow when a filter is picked); Clear also clears a saved company watchlist; "Any mode" is now "Any work setting".
 - [x] 2026-11-09: Prod outage fixes: transaction pooler (#33), no query pipelining (#34).

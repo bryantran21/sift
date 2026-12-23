@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ThemeToggle } from '../theme-toggle';
+import { AccountMenu } from '../account-menu';
 
 interface TrackedEvent {
   id: number;
@@ -60,6 +61,7 @@ export default function TrackerPage() {
           <span className="mark">sift</span>
           <span className="tag">application tracker</span>
           <ThemeToggle />
+          <AccountMenu />
         </div>
         <a className="clear" href="/">
           ← back to feed

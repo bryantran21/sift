@@ -6,8 +6,9 @@ import { monogram } from '../lib/avatar';
 import { INDUSTRIES, INDUSTRY_KEYS, type Industry } from '../data/industries';
 
 // The company watchlist is stored locally (per browser) so a curated set of companies
-// sticks across visits without an account. It's mirrored into the `companies` URL param
-// so the server filters across the whole feed (not just the current page).
+// sticks across visits without an account; signed-in users also sync it to their account
+// (/api/watchlist), which is then the source of truth. It's mirrored into the `companies`
+// URL param so the server filters across the whole feed (not just the current page).
 const WATCHLIST_KEY = 'sift_watchlist';
 
 function loadWatchlist(): string[] {
@@ -19,7 +20,7 @@ function loadWatchlist(): string[] {
     return [];
   }
 }
-function saveWatchlist(list: string[]): void {
+function saveWatchlist(list: string[], signedIn = false): Promise<unknown> {
   try {
     localStorage.setItem(WATCHLIST_KEY, JSON.stringify(list));
   } catch {
@@ -28,6 +29,15 @@ function saveWatchlist(list: string[]): void {
   // Mirrored to a cookie so the server can render the watchlist-filtered feed on first
   // paint (page.tsx) instead of flashing the full feed before this effect re-filters it.
   document.cookie = `${WATCHLIST_KEY}=${encodeURIComponent(JSON.stringify(list))}; path=/; max-age=31536000; samesite=lax`;
+  if (!signedIn) return Promise.resolve();
+  // Awaited by callers before navigating: the next server render reads the account's
+  // list, so it must already be saved (or a cleared list would redirect straight back).
+  return fetch('/api/watchlist', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ companies: list }),
+    keepalive: true,
+  }).catch(() => undefined);
 }
 
 const MODES: [string, string][] = [
@@ -58,7 +68,7 @@ export interface CompanyOpt {
   industry?: string;
 }
 
-export function FeedFilters({ companies = [] }: { companies?: CompanyOpt[] }) {
+export function FeedFilters({ companies = [], signedIn = false }: { companies?: CompanyOpt[]; signedIn?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -100,18 +110,20 @@ export function FeedFilters({ companies = [] }: { companies?: CompanyOpt[] }) {
   }, [sp]);
 
   const setCompanies = useCallback(
-    (next: string[]) => {
-      saveWatchlist(next);
+    async (next: string[]) => {
+      await saveWatchlist(next, signedIn);
       update({ companies: next.join(','), company: '' });
     },
-    [update],
+    [update, signedIn],
   );
 
   // On first load, re-apply the saved watchlist if the URL isn't already company-scoped.
+  // Signed in, the server already applied the account's list (page.tsx), so skip it.
   const seeded = useRef(false);
   useEffect(() => {
     if (seeded.current) return;
     seeded.current = true;
+    if (signedIn) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('companies') || params.get('company')) return;
     const saved = loadWatchlist();
@@ -119,7 +131,7 @@ export function FeedFilters({ companies = [] }: { companies?: CompanyOpt[] }) {
       saveWatchlist(saved); // writes the cookie for lists saved before it existed
       update({ companies: saved.join(',') });
     }
-  }, [update]);
+  }, [update, signedIn]);
 
   // Debounced live search: the input drives `q` directly so the visible box always
   // matches the URL. Previously `q` changed only on Enter, so clearing the box left a
@@ -148,10 +160,10 @@ export function FeedFilters({ companies = [] }: { companies?: CompanyOpt[] }) {
     update({ q: text.trim() });
   };
 
-  const clearAll = () => {
+  const clearAll = async () => {
     if (qTimer.current) clearTimeout(qTimer.current);
     setText('');
-    saveWatchlist([]);
+    await saveWatchlist([], signedIn);
     const keep = new URLSearchParams();
     for (const k of ['view', 'sort', 'minmatch']) {
       const v = sp.get(k);

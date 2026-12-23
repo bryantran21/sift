@@ -1,4 +1,4 @@
-import { getDeviceId } from '../../../lib/device';
+import { getOwnerId } from '../../../lib/device';
 import { logEvent, getEvents, getCooldownStatuses, deleteEvent } from '../../../db/events';
 import type { ApplicationEventType } from '../../../db/schema';
 
@@ -13,13 +13,13 @@ async function payload(deviceId: string) {
 }
 
 export async function GET() {
-  const deviceId = await getDeviceId();
+  const deviceId = await getOwnerId();
   if (!deviceId) return Response.json({ events: [], cooldowns: [] });
   return payload(deviceId);
 }
 
 export async function POST(req: Request) {
-  const deviceId = await getDeviceId();
+  const deviceId = await getOwnerId();
   if (!deviceId) return new Response('no device id', { status: 400 });
   let body: { company?: unknown; type?: unknown; eventAt?: unknown; notes?: unknown };
   try {
@@ -39,7 +39,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const deviceId = await getDeviceId();
+  const deviceId = await getOwnerId();
   if (!deviceId) return new Response('no device id', { status: 400 });
   const id = Number(new URL(req.url).searchParams.get('id'));
   if (!id) return new Response('id required', { status: 400 });

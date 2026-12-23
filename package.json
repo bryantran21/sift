@@ -28,6 +28,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.121.0",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
     "js-yaml": "^4.3.0",

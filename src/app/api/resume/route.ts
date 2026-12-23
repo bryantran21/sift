@@ -1,6 +1,6 @@
 import { extractText, getDocumentProxy } from 'unpdf';
 import { extractSkills } from '../../../scoring/skills';
-import { getDeviceId } from '../../../lib/device';
+import { getOwnerId } from '../../../lib/device';
 import { getProfile, saveResumeSkills } from '../../../db/profile';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 
 // GET → the device's saved résumé skills.
 export async function GET() {
-  const deviceId = await getDeviceId();
+  const deviceId = await getOwnerId();
   if (!deviceId) return Response.json({ skills: [] });
   const p = await getProfile(deviceId);
   return Response.json({ skills: p.resumeSkills });
@@ -20,7 +20,7 @@ export async function GET() {
 // side) or a multipart PDF file (parsed here to text → skills). The raw résumé is never
 // stored — only the extracted skills.
 export async function POST(req: Request) {
-  const deviceId = await getDeviceId();
+  const deviceId = await getOwnerId();
   const ct = req.headers.get('content-type') ?? '';
   let skills: string[];
 

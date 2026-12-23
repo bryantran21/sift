@@ -187,13 +187,16 @@ export const userState = pgTable(
 );
 
 // ── user_profile ─────────────────────────────────────────────────────────────
-// Durable per-device profile (server-side, survives cache clears): the résumé's
-// extracted skills and the user's dream/target companies. One row per device cookie
-// (later associable with a real account). The raw résumé is never stored — only skills.
+// Durable profile (server-side, survives cache clears): the résumé's extracted skills,
+// dream/target companies and the feed watchlist. One row per owner: a device cookie, or
+// "user:<uuid>" for a signed-in account (see lib/device.ts getOwnerId). The raw résumé is never stored — only skills.
 export const userProfile = pgTable('user_profile', {
   deviceId: text('device_id').primaryKey(),
   resumeSkills: jsonb('resume_skills').$type<string[]>().notNull().default([]),
   dreamCompanies: jsonb('dream_companies').$type<string[]>().notNull().default([]),
+  // The feed's company watchlist, server-side so a signed-in user's list syncs across
+  // devices (anonymous visitors keep it in localStorage + a cookie).
+  watchlist: jsonb('watchlist').$type<string[]>().notNull().default([]),
   resumeUpdatedAt: timestamp('resume_updated_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
