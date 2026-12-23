@@ -1,0 +1,1 @@
+ALTER TABLE "user_profile" ADD COLUMN "watchlist" jsonb DEFAULT '[]'::jsonb NOT NULL;

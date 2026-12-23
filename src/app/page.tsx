@@ -1,7 +1,8 @@
 import { getFeed, getFeedMeta, getCompanies, PAGE_SIZE, type FeedParams } from '../db/feed';
 import { logoFor } from '../lib/logos';
 import { isIndustry } from '../data/industries';
-import { getDeviceId, savedWatchlist } from '../lib/device';
+import { getOwnerId, savedWatchlist } from '../lib/device';
+import { currentUser, googleSignInEnabled } from '../lib/auth';
 import { redirect } from 'next/navigation';
 import { getProfile } from '../db/profile';
 import { getCooldownStatuses } from '../db/events';
@@ -11,6 +12,7 @@ import { FeedTable } from './feed-table';
 import { FeedBoard } from './feed-board';
 import { ResumeBar } from './resume-bar';
 import { ThemeToggle } from './theme-toggle';
+import { AccountMenu } from './account-menu';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,11 +48,17 @@ function parse(sp: SP): FeedParams {
 
 export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
+  const [user, signInEnabled] = await Promise.all([currentUser(), googleSignInEnabled()]);
+  const deviceId = await getOwnerId(); // the account when signed in, else this device
+  const [profile, cooldownStatuses] = deviceId
+    ? await Promise.all([getProfile(deviceId), getCooldownStatuses(deviceId)])
+    : [{ resumeSkills: [] as string[], dreamCompanies: [] as string[], watchlist: [] as string[] }, []];
 
-  // Saved company watchlist (cookie mirror of localStorage): a bare visit goes straight to
-  // the filtered view, so the first paint is already curated — no flash of the full feed.
+  // Saved company watchlist (the account's when signed in, else the cookie mirror of
+  // localStorage): a bare visit goes straight to the filtered view, so the first paint is
+  // already curated — no flash of the full feed.
   if (!sp.companies && !sp.company) {
-    const saved = await savedWatchlist();
+    const saved = user ? profile.watchlist : await savedWatchlist();
     if (saved.length) {
       const q = new URLSearchParams();
       for (const [k, v] of Object.entries(sp)) if (typeof v === 'string') q.set(k, v);
@@ -62,10 +70,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const params = parse(sp);
   const view: 'board' | 'table' = sp.view === 'table' ? 'table' : 'board';
 
-  const deviceId = await getDeviceId();
-  const [profile, cooldownStatuses] = deviceId
-    ? await Promise.all([getProfile(deviceId), getCooldownStatuses(deviceId)])
-    : [{ resumeSkills: [] as string[], dreamCompanies: [] as string[] }, []];
   const resumeSkills = profile.resumeSkills;
   const hasResume = resumeSkills.length > 0;
   const cooldowns: Record<string, string> = {};
@@ -107,6 +111,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             ⏳ tracker
           </a>
           <ThemeToggle />
+          <AccountMenu user={user} signInEnabled={signInEnabled} />
         </div>
         <div className="metrics">
           <div className="metric">
@@ -137,7 +142,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         matchesOnly={!!params.minMatch}
       />
 
-      <FeedFilters companies={companies} />
+      {typeof sp.auth_error === 'string' ? <p className="auth-error">{sp.auth_error}</p> : null}
+      <FeedFilters companies={companies} signedIn={!!user} />
 
       <div className="viewbar">
         <span className="viewbar-count">

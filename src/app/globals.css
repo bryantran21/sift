@@ -1574,3 +1574,90 @@ tbody tr:hover td {
   color: var(--ink);
   border-color: var(--accent);
 }
+
+/* account (masthead) */
+.acct {
+  position: relative;
+  display: inline-flex;
+}
+.acct-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  overflow: hidden;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+.acct-btn:hover,
+.acct-btn[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+.acct-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.acct-initial {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.acct-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  width: 240px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px var(--shadow);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.acct-who {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  min-width: 0;
+}
+.acct-who strong,
+.acct-who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acct-who span,
+.acct-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.acct-out {
+  font: inherit;
+  font-size: 12.5px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+.acct-out:hover {
+  border-color: var(--red);
+  color: var(--red);
+}
+.auth-error {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--red);
+  background: var(--red-soft);
+}
