@@ -10,6 +10,7 @@ import { monogram } from '../lib/avatar';
 import { shortLocation } from '../lib/short-location';
 import { CompanyTracker } from './company-tracker';
 import { industryLabel } from '../data/industries';
+import { LEVELS, ROLES } from '../data/roles';
 import { formatSalary, type SalaryPeriod } from '../ingest/salary';
 import { baseTitleDisplay } from '../ingest/title-base';
 import type { JdSummary, SectionKind } from '../lib/jd-summary';
@@ -64,23 +65,8 @@ export function effectiveDate(r: FeedTableRow): Date {
 
 export { ageLabel, recencyBucket, baseTitleDisplay, industryLabel };
 
-const CATEGORY: Record<string, string> = {
-  'quant-trading': 'Quant trading',
-  'quant-research': 'Quant research',
-  'quant-dev': 'Quant development',
-  'ml-research': 'ML research',
-  'ml-engineering': 'ML engineering',
-  'swe-infra': 'Infrastructure',
-  'swe-general': 'Software engineering',
-  data: 'Data',
-};
-const SENIORITY: Record<string, string> = {
-  intern: 'Intern',
-  'new-grad': 'New grad',
-  mid: 'Mid-level',
-  senior: 'Senior',
-  'staff+': 'Staff+',
-};
+const CATEGORY: Record<string, string> = ROLES;
+const SENIORITY: Record<string, string> = LEVELS;
 const MODE: Record<string, string> = { remote: 'Remote', hybrid: 'Hybrid', onsite: 'In person' };
 
 // A modal side drawer (used on narrow screens and by the table view).

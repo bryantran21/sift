@@ -1,12 +1,15 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { getDb } from './client';
 import { applicationEvents, userProfile, userState } from './schema';
+import { NO_PREFERENCES, cleanPreferences, type Preferences } from '../lib/preferences';
 
 export interface Profile {
   resumeSkills: string[];
-  dreamCompanies: string[];
+  preferences: Preferences;
   watchlist: string[];
 }
+
+export const EMPTY_PROFILE: Profile = { resumeSkills: [], preferences: NO_PREFERENCES, watchlist: [] };
 
 // `deviceId` throughout is the owner key: a device cookie or "user:<uuid>" (getOwnerId).
 export async function getProfile(deviceId: string): Promise<Profile> {
@@ -14,7 +17,10 @@ export async function getProfile(deviceId: string): Promise<Profile> {
   const [row] = await db
     .select({
       resumeSkills: userProfile.resumeSkills,
-      dreamCompanies: userProfile.dreamCompanies,
+      companies: userProfile.favoriteCompanies,
+      industries: userProfile.prefIndustries,
+      roles: userProfile.prefRoles,
+      levels: userProfile.prefLevels,
       watchlist: userProfile.watchlist,
     })
     .from(userProfile)
@@ -22,7 +28,7 @@ export async function getProfile(deviceId: string): Promise<Profile> {
     .limit(1);
   return {
     resumeSkills: row?.resumeSkills ?? [],
-    dreamCompanies: row?.dreamCompanies ?? [],
+    preferences: cleanPreferences(row),
     watchlist: row?.watchlist ?? [],
   };
 }
@@ -38,15 +44,20 @@ export async function saveResumeSkills(deviceId: string, skills: string[]): Prom
     });
 }
 
-export async function saveDreamCompanies(deviceId: string, companies: string[]): Promise<void> {
+const prefColumns = (p: Preferences) => ({
+  favoriteCompanies: p.companies,
+  prefIndustries: p.industries,
+  prefRoles: p.roles,
+  prefLevels: p.levels,
+});
+
+export async function savePreferences(deviceId: string, p: Preferences): Promise<void> {
   const db = getDb();
+  const cols = prefColumns(p);
   await db
     .insert(userProfile)
-    .values({ deviceId, dreamCompanies: companies })
-    .onConflictDoUpdate({
-      target: userProfile.deviceId,
-      set: { dreamCompanies: companies, updatedAt: sql`now()` },
-    });
+    .values({ deviceId, ...cols })
+    .onConflictDoUpdate({ target: userProfile.deviceId, set: { ...cols, updatedAt: sql`now()` } });
 }
 
 export async function saveWatchlist(deviceId: string, companies: string[]): Promise<void> {
@@ -60,11 +71,11 @@ export async function saveWatchlist(deviceId: string, companies: string[]): Prom
     });
 }
 
-const union = (a: string[], b: string[]) => [...new Set([...a, ...b])];
+const union = <T>(a: T[], b: T[]) => [...new Set([...a, ...b])];
 
 /**
  * First sign-in on a device: fold what this device already had into the account, so
- * nothing is lost. Résumé skills: the account's win if it has any. Dream companies and
+ * nothing is lost. Résumé skills: the account's win if it has any. Preferences and
  * the watchlist: union (plus the device's cookie watchlist). Tracker events and job
  * states move to the account. Safe to run on every sign-in (idempotent).
  */
@@ -74,7 +85,12 @@ export async function mergeDeviceIntoAccount(device: string, owner: string, cook
   const [dev, acct] = await Promise.all([getProfile(device), getProfile(owner)]);
   const merged = {
     resumeSkills: acct.resumeSkills.length ? acct.resumeSkills : dev.resumeSkills,
-    dreamCompanies: union(acct.dreamCompanies, dev.dreamCompanies),
+    ...prefColumns({
+      companies: union(acct.preferences.companies, dev.preferences.companies),
+      industries: union(acct.preferences.industries, dev.preferences.industries),
+      roles: union(acct.preferences.roles, dev.preferences.roles),
+      levels: union(acct.preferences.levels, dev.preferences.levels),
+    }),
     watchlist: union(union(acct.watchlist, dev.watchlist), cookieWatchlist),
   };
   await db

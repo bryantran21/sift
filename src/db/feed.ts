@@ -1,8 +1,9 @@
-import { and, desc, eq, inArray, isNull, isNotNull, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import { getDb } from './client';
 import { jobs, sources, runs } from './schema';
 import type { LocationPay, Seniority, Tier, WorkMode } from '../types';
 import { shortLocation } from '../lib/short-location';
+import { hasPreferences, type Preferences } from '../lib/preferences';
 
 export interface FeedParams {
   q?: string;
@@ -16,6 +17,7 @@ export interface FeedParams {
   companies?: string[]; // multi-company watchlist checklist (empty/undefined = all)
   sort?: 'recent' | 'match'; // default recent; 'match' only meaningful with a résumé
   minMatch?: number; // only roles matching ≥ N of your skills (needs a résumé)
+  forYou?: Preferences; // the "For you" tab: narrow to and rank by saved preferences
   page?: number;
 }
 
@@ -65,13 +67,15 @@ const added = sql<Date>`coalesce(${jobs.postedAt}, ${jobs.firstSeenAt})`;
 // Rows fresh enough to show (not older than STALE_DAYS).
 const freshEnough = sql`${added} >= now() - ${STALE_DAYS} * interval '1 day'`;
 
+const industry = sql<string>`coalesce(${sources.industry}, 'tech')`;
+
 function conditions(p: FeedParams, match: SQL | null): SQL[] {
   const c: SQL[] = [isNull(jobs.removedAt)];
   if (match && p.minMatch && p.minMatch > 0) c.push(sql`${match} >= ${p.minMatch}`);
   if (p.tier) c.push(eq(jobs.companyTier, p.tier));
   if (p.mode) c.push(eq(jobs.workMode, p.mode));
   if (p.tag) c.push(sql`${sources.tags} @> ${JSON.stringify([p.tag])}::jsonb`);
-  if (p.industry) c.push(sql`coalesce(${sources.industry}, 'tech') = ${p.industry}`);
+  if (p.industry) c.push(sql`${industry} = ${p.industry}`);
   // Tech + US + fresh are hard constraints of the feed, not user-toggleable filters.
   c.push(sql`${jobs.category} <> 'other'`);
   c.push(eq(jobs.country, 'US'));
@@ -80,6 +84,20 @@ function conditions(p: FeedParams, match: SQL | null): SQL[] {
   // Company filter: union of the single-company deep link and the multi-select watchlist.
   const cos = [...new Set([...(p.companies ?? []), ...(p.company ? [p.company] : [])])];
   if (cos.length) c.push(inArray(jobs.company, cos));
+  if (p.forYou) {
+    const { companies, industries, roles, levels } = p.forYou;
+    // Favorite companies and industries widen each other; role and level narrow the result.
+    const who = [
+      companies.length ? inArray(jobs.company, companies) : undefined,
+      industries.length ? inArray(industry, industries) : undefined,
+    ].filter((x) => x !== undefined);
+    if (who.length) c.push(or(...who)!);
+    if (roles.length) c.push(inArray(jobs.category, roles));
+    // About half of all postings don't state a level; keep those rather than hide them.
+    if (levels.length) c.push(inArray(jobs.seniority, [...levels, 'unknown']));
+    // Only a résumé to go on: at least require one shared skill.
+    if (match && !hasPreferences(p.forYou)) c.push(sql`${match} >= 1`);
+  }
   if (p.q) {
     const like = `%${p.q}%`;
     c.push(sql`(${jobs.company} ilike ${like} or ${jobs.title} ilike ${like} or ${jobs.locations}::text ilike ${like})`);
@@ -125,7 +143,18 @@ export async function getFeed(
     from ${from}
     where ${where}
     group by ${jobs.company}, ${groupKey}`;
-  const order = p.sort === 'match' && match ? sql`g.match desc nulls last, g.latest desc` : sql`g.latest desc`;
+  // "For you": one point per skill you share, a boost for favorite companies and for the
+  // past week's postings, then newest first. An explicit "Best match" sort still wins.
+  const favorites = p.forYou?.companies ?? [];
+  const forYouScore = sql`coalesce(g.match, 0)
+    + ${favorites.length ? sql`case when g.company in ${favorites} then 5 else 0 end` : sql`0`}
+    + case when g.latest > now() - interval '7 days' then 3 else 0 end`;
+  const order =
+    p.sort === 'match' && match
+      ? sql`g.match desc nulls last, g.latest desc`
+      : p.forYou
+        ? sql`${forYouScore} desc, g.latest desc`
+        : sql`g.latest desc`;
 
   const raw = (await db.execute(sql`
     with g as (${groups})

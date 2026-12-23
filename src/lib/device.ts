@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { accountOwner, currentUser } from './auth';
+import { cleanNames } from './preferences';
 
 // The opaque per-device id set by middleware. Null only on the very first request before
 // the cookie round-trips.
@@ -15,18 +16,8 @@ export async function getOwnerId(): Promise<string | null> {
   return user ? accountOwner(user.id) : getDeviceId();
 }
 
-/** Sanitize a company list from a client or cookie: strings only, trimmed, deduped, capped. */
-export function cleanCompanies(list: unknown): string[] {
-  if (!Array.isArray(list)) return [];
-  const out = new Set<string>();
-  for (const x of list) {
-    if (typeof x !== 'string') continue;
-    const s = x.trim().slice(0, 100);
-    if (s) out.add(s);
-    if (out.size >= 300) break;
-  }
-  return [...out];
-}
+/** Sanitize a company list from a client or cookie. */
+export const cleanCompanies = cleanNames;
 
 // The company watchlist the feed filters mirror into a cookie (feed-filters.tsx). Empty
 // when unset, malformed, or explicitly cleared.

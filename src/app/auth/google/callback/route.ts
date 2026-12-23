@@ -37,5 +37,5 @@ export async function GET(req: NextRequest) {
     console.error('supabase id-token sign-in failed:', error?.message);
     return signInFailed(req, 'Sign-in failed. Please try again.');
   }
-  return signInDone(req, data.user.id, safeNext(pending.next));
+  return signInDone(req, sb, data.user, safeNext(pending.next));
 }

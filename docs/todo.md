@@ -2,30 +2,13 @@
 
 Living list. Newest decisions at the top of each section; check items off as they ship.
 
-## Now: turn on Google sign-in (code is live; about 15 min of setup)
+## Accounts: how it works
 
-The "Sign in" button stays hidden until step 3 is done, so nothing looks broken meanwhile.
-
-1. **Google Cloud Console → APIs & Services → OAuth consent screen** (Google Auth Platform):
-   - Choose External. App name `sift`, your support email. Default scopes only (email, profile, openid).
-   - Audience: leave it in **Testing** and add each friend's Google email under *Test users* (up to 100). Only they can sign in.
-2. **Credentials → Create credentials → OAuth client ID → Web application:**
-   - Authorized JavaScript origins: `https://sift.bhtran.com`
-   - Authorized redirect URIs: `https://nscvycofkdfphjffsspg.supabase.co/auth/v1/callback`
-   - Copy the **Client ID** and **Client secret**.
-3. **Supabase → Authentication → Sign In / Providers → Google:** enable it, paste the ID and secret, save.
-4. **Supabase → Authentication → URL Configuration:**
-   - Site URL: `https://sift.bhtran.com`
-   - Redirect URLs: add `https://sift.bhtran.com/**` and `http://localhost:3000/**`
-5. Recommended: **Supabase → Sign In / Providers → Email:** turn it off. sift doesn't use email/password, and leaving it on lets anyone create accounts through Supabase's API.
-
-**Make Google say "sift.bhtran.com" instead of the Supabase URL** (about 5 min; do it in this order):
-
-1. Google Cloud → Clients → sift → Authorized redirect URIs: **add** `https://sift.bhtran.com/auth/google/callback`. Keep the Supabase one as the fallback.
-2. Vercel → sift → Settings → Environment Variables, **Production** only: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (same values as in Supabase).
-3. Redeploy. To undo, remove the two variables and redeploy.
-
-Then: open sift.bhtran.com, click **Sign in**, and tell me. I'll check the signed-in menu and the sync.
+- Google sign-in is on. Google's page says "bhtran.com" (redirect URI `https://sift.bhtran.com/auth/google/callback`, plus `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in Vercel, Production only). To go back to Supabase's redirect, remove those two and redeploy.
+- Anyone new who signs in is **pending** until an admin approves them at `/admin` (account menu → People). Pending and denied people can still browse signed out. Status lives in the `account_access` table and is checked on every request; the first admin is set in SQL.
+- While the Google app is in **Testing**, Google itself also blocks anyone who isn't a listed test user.
+- [ ] Turn off Supabase → Authentication → Sign In / Providers → **Email** (unused; leaving it on lets anyone create accounts through Supabase's API, though they'd still need approval here).
+- [ ] Once Resend is set up: email the admin about new requests, and the person when they're approved.
 
 ## Next: email alerts
 

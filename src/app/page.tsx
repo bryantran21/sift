@@ -4,7 +4,9 @@ import { isIndustry } from '../data/industries';
 import { getOwnerId, savedWatchlist } from '../lib/device';
 import { currentUser, googleSignInEnabled } from '../lib/auth';
 import { redirect } from 'next/navigation';
-import { getProfile } from '../db/profile';
+import { EMPTY_PROFILE, getProfile } from '../db/profile';
+import { pendingCount } from '../db/access';
+import { hasPreferences } from '../lib/preferences';
 import { getCooldownStatuses } from '../db/events';
 import type { Seniority, WorkMode } from '../types';
 import { FeedFilters } from './feed-filters';
@@ -52,12 +54,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const deviceId = await getOwnerId(); // the account when signed in, else this device
   const [profile, cooldownStatuses] = deviceId
     ? await Promise.all([getProfile(deviceId), getCooldownStatuses(deviceId)])
-    : [{ resumeSkills: [] as string[], dreamCompanies: [] as string[], watchlist: [] as string[] }, []];
+    : [EMPTY_PROFILE, []];
 
   // Saved company watchlist (the account's when signed in, else the cookie mirror of
   // localStorage): a bare visit goes straight to the filtered view, so the first paint is
-  // already curated — no flash of the full feed.
-  if (!sp.companies && !sp.company) {
+  // already curated — no flash of the full feed. "For you" has its own company list.
+  const forYou = sp.for === 'me';
+  if (!sp.companies && !sp.company && !forYou) {
     const saved = user ? profile.watchlist : await savedWatchlist();
     if (saved.length) {
       const q = new URLSearchParams();
@@ -67,18 +70,21 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     }
   }
 
-  const params = parse(sp);
+  const prefs = profile.preferences;
+  const params: FeedParams = { ...parse(sp), forYou: forYou ? prefs : undefined };
   const view: 'board' | 'table' = sp.view === 'table' ? 'table' : 'board';
 
   const resumeSkills = profile.resumeSkills;
   const hasResume = resumeSkills.length > 0;
+  const needsSetup = forYou && !hasResume && !hasPreferences(prefs);
   const cooldowns: Record<string, string> = {};
   for (const c of cooldownStatuses) if (c.active) cooldowns[c.company] = c.endsAt;
 
-  const [meta, feed, companyNames] = await Promise.all([
+  const [meta, feed, companyNames, waiting] = await Promise.all([
     getFeedMeta(),
     getFeed(params, resumeSkills),
     getCompanies(),
+    user?.isAdmin ? pendingCount() : 0,
   ]);
   const companies = companyNames.map((c) => ({
     name: c.company,
@@ -110,8 +116,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           <a className="fit-link" href="/tracker">
             ⏳ tracker
           </a>
+          <a className="fit-link" href="/preferences">
+            ★ preferences
+          </a>
           <ThemeToggle />
-          <AccountMenu user={user} signInEnabled={signInEnabled} />
+          <AccountMenu user={user} signInEnabled={signInEnabled} waiting={waiting} />
         </div>
         <div className="metrics">
           <div className="metric">
@@ -143,13 +152,36 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       />
 
       {typeof sp.auth_error === 'string' ? <p className="auth-error">{sp.auth_error}</p> : null}
+      {typeof sp.access === 'string' && ACCESS_NOTICE[sp.access] ? (
+        <p className="auth-notice">{ACCESS_NOTICE[sp.access]}</p>
+      ) : null}
       <FeedFilters companies={companies} signedIn={!!user} />
 
       <div className="viewbar">
-        <span className="viewbar-count">
-          {feed.total.toLocaleString()} {feed.total === 1 ? 'role' : 'roles'}
-          {params.sort === 'match' ? ' · best match first' : ' · newest first'}
-        </span>
+        <div className="viewbar-left">
+          <div className="seg" role="tablist" aria-label="Jobs">
+            <a className={forYou ? '' : 'on'} href={tabHref(sp, false)} role="tab" aria-selected={!forYou}>
+              All jobs
+            </a>
+            <a className={forYou ? 'on' : ''} href={tabHref(sp, true)} role="tab" aria-selected={forYou}>
+              ★ For you
+            </a>
+          </div>
+          {needsSetup ? null : (
+            <span className="viewbar-count">
+              {feed.total.toLocaleString()} {feed.total === 1 ? 'role' : 'roles'}
+              {params.sort === 'match' || forYou ? ' · best match first' : ' · newest first'}
+              {forYou ? (
+                <>
+                  {' · '}
+                  <a className="rb-link" href="/preferences">
+                    edit preferences
+                  </a>
+                </>
+              ) : null}
+            </span>
+          )}
+        </div>
         <div className="seg" role="tablist" aria-label="View">
           <a className={view === 'board' ? 'on' : ''} href={viewHref(sp, 'board')} role="tab">
             Board
@@ -160,7 +192,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         </div>
       </div>
 
-      {view === 'table' ? (
+      {needsSetup ? (
+        <div className="board-empty">
+          <p>Tell sift what you&apos;re looking for and this tab fills with jobs that fit.</p>
+          <a className="fit-btn" href="/preferences">
+            Set your preferences
+          </a>
+        </div>
+      ) : view === 'table' ? (
         <div className="tablewrap">
           <div className="scroll">
             <FeedTable rows={rows} showMatch={hasResume} cooldowns={cooldowns} />
@@ -177,6 +216,21 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       )}
     </main>
   );
+}
+
+const ACCESS_NOTICE: Record<string, string> = {
+  pending: 'Thanks! Your request to join was sent. Once it’s approved, sign in again. You can keep browsing until then.',
+  denied: 'This Google account hasn’t been given access. You can still browse without signing in.',
+  full: 'New sign-ups are paused right now. You can still browse without signing in.',
+};
+
+// Switching tabs starts fresh (each has its own company scope) but keeps board/table.
+function tabHref(sp: SP, forYou: boolean): string {
+  const q = new URLSearchParams();
+  if (forYou) q.set('for', 'me');
+  if (sp.view === 'table') q.set('view', 'table');
+  const s = q.toString();
+  return s ? `/?${s}` : '/';
 }
 
 // Board is the default; ?view=table switches to the dense table. Other params are kept.

@@ -188,12 +188,17 @@ export const userState = pgTable(
 
 // ── user_profile ─────────────────────────────────────────────────────────────
 // Durable profile (server-side, survives cache clears): the résumé's extracted skills,
-// dream/target companies and the feed watchlist. One row per owner: a device cookie, or
+// job preferences and the feed watchlist. One row per owner: a device cookie, or
 // "user:<uuid>" for a signed-in account (see lib/device.ts getOwnerId). The raw résumé is never stored — only skills.
 export const userProfile = pgTable('user_profile', {
   deviceId: text('device_id').primaryKey(),
   resumeSkills: jsonb('resume_skills').$type<string[]>().notNull().default([]),
-  dreamCompanies: jsonb('dream_companies').$type<string[]>().notNull().default([]),
+  // Preferences (/preferences), behind the feed's "For you" tab: favorite companies, plus
+  // industry / role / level keys.
+  favoriteCompanies: jsonb('dream_companies').$type<string[]>().notNull().default([]),
+  prefIndustries: jsonb('pref_industries').$type<string[]>().notNull().default([]),
+  prefRoles: jsonb('pref_roles').$type<string[]>().notNull().default([]),
+  prefLevels: jsonb('pref_levels').$type<string[]>().notNull().default([]),
   // The feed's company watchlist, server-side so a signed-in user's list syncs across
   // devices (anonymous visitors keep it in localStorage + a cookie).
   watchlist: jsonb('watchlist').$type<string[]>().notNull().default([]),
@@ -201,6 +206,26 @@ export const userProfile = pgTable('user_profile', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ── account_access ───────────────────────────────────────────────────────────
+// Which Google accounts may sign in (src/db/access.ts). Everyone starts pending until an
+// admin decides. The first admin is set by hand in SQL. Holds emails, so RLS is on with no
+// policies: the public Supabase key can't read it.
+export type AccessStatus = 'pending' | 'approved' | 'denied';
+
+export const accountAccess = pgTable(
+  'account_access',
+  {
+    userId: text('user_id').primaryKey(), // Supabase auth user id
+    email: text('email'),
+    name: text('name'),
+    status: text('status').$type<AccessStatus>().notNull().default('pending'),
+    isAdmin: boolean('is_admin').notNull().default(false),
+    requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+  },
+  (t) => [index('account_access_status_idx').on(t.status)],
+).enableRLS();
 
 // ── application_events ───────────────────────────────────────────────────────
 // The user's application/OA log, per company — powers cooldown warnings. `eventAt`
