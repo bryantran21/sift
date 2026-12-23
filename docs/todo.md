@@ -19,6 +19,12 @@ The "Sign in" button stays hidden until step 3 is done, so nothing looks broken 
    - Redirect URLs: add `https://sift.bhtran.com/**` and `http://localhost:3000/**`
 5. Recommended: **Supabase → Sign In / Providers → Email:** turn it off. sift doesn't use email/password, and leaving it on lets anyone create accounts through Supabase's API.
 
+**Make Google say "sift.bhtran.com" instead of the Supabase URL** (about 5 min; do it in this order):
+
+1. Google Cloud → Clients → sift → Authorized redirect URIs: **add** `https://sift.bhtran.com/auth/google/callback`. Keep the Supabase one as the fallback.
+2. Vercel → sift → Settings → Environment Variables, **Production** only: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (same values as in Supabase).
+3. Redeploy. To undo, remove the two variables and redeploy.
+
 Then: open sift.bhtran.com, click **Sign in**, and tell me. I'll check the signed-in menu and the sync.
 
 ## Next: email alerts
