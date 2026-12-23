@@ -84,7 +84,7 @@ export function FeedFilters({ companies = [], signedIn = false }: { companies?: 
         if (v) params.set(k, v);
         else params.delete(k);
       }
-      params.delete('page');
+      for (const k of ['page', 'access', 'auth_error']) params.delete(k); // reset paging, drop one-time notices
       router.replace(params.toString() ? `${pathname}?${params}` : pathname);
     },
     [router, pathname],
@@ -125,7 +125,7 @@ export function FeedFilters({ companies = [], signedIn = false }: { companies?: 
     seeded.current = true;
     if (signedIn) return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('companies') || params.get('company')) return;
+    if (params.get('companies') || params.get('company') || params.get('for')) return;
     const saved = loadWatchlist();
     if (saved.length) {
       saveWatchlist(saved); // writes the cookie for lists saved before it existed
@@ -165,7 +165,7 @@ export function FeedFilters({ companies = [], signedIn = false }: { companies?: 
     setText('');
     await saveWatchlist([], signedIn);
     const keep = new URLSearchParams();
-    for (const k of ['view', 'sort', 'minmatch']) {
+    for (const k of ['view', 'for', 'sort', 'minmatch']) {
       const v = sp.get(k);
       if (v) keep.set(k, v);
     }
@@ -250,16 +250,18 @@ function Ctrl({
 // A multi-select company watchlist: tick the companies you want and the feed narrows to
 // just those (server-side, across all pages). Native <select> can't do logos + checkboxes,
 // so this is a custom popup. Selection is mirrored to localStorage by the parent.
-function CompanyChecklist({
+export function CompanyChecklist({
   companies,
   industry,
   selected,
   onChange,
+  emptyLabel,
 }: {
   companies: CompanyOpt[];
   industry: string; // active industry filter ('' = all) — scopes the list
   selected: string[];
   onChange: (next: string[]) => void;
+  emptyLabel?: string; // when picking nothing doesn't mean "all" (preferences)
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -333,7 +335,7 @@ function CompanyChecklist({
   };
 
   const count = selected.length;
-  const label = count === 0 ? 'All companies' : count === 1 ? selected[0] : `${count} companies`;
+  const label = count === 0 ? (emptyLabel ?? 'All companies') : count === 1 ? selected[0] : `${count} companies`;
 
   return (
     <div className="picker" ref={rootRef}>
@@ -360,7 +362,7 @@ function CompanyChecklist({
             aria-label="Filter companies"
           />
           <div className="picker-foot">
-            <span className="picker-foot-count">{count > 0 ? `${count} selected` : 'Showing all'}</span>
+            <span className="picker-foot-count">{count > 0 ? `${count} selected` : emptyLabel ? 'None selected' : 'Showing all'}</span>
             {count > 0 ? (
               <button type="button" className="picker-foot-btn" onClick={() => onChange([])}>
                 Clear

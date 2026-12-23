@@ -5,6 +5,7 @@ import { createServerClient } from '@supabase/ssr';
 // Optional sign-in (Google, via Supabase Auth). Anonymous visitors keep working exactly
 // as before, keyed by the `sift_device` cookie; a signed-in visitor's data is keyed by
 // their account instead, so it follows them across devices. See getOwnerId().
+import { getAccess } from '../db/access';
 import { SUPABASE_KEY, SUPABASE_URL, hasAuthCookie } from './supabase-config';
 export { SUPABASE_KEY, SUPABASE_URL, hasAuthCookie };
 
@@ -31,9 +32,13 @@ export interface SessionUser {
   email: string | null;
   name: string | null;
   avatar: string | null;
+  isAdmin: boolean;
 }
 
-/** The signed-in user, verified from the session JWT; null when signed out. Once per request. */
+/**
+ * The signed-in user, verified from the session JWT; null when signed out or not approved
+ * by an admin (src/db/access.ts). Once per request.
+ */
 export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const store = await cookies();
   if (!hasAuthCookie(store.getAll().map((c) => c.name))) return null; // skip the call entirely
@@ -41,6 +46,8 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
   const { data, error } = await sb.auth.getClaims();
   const c = data?.claims;
   if (error || !c?.sub) return null;
+  const access = await getAccess(c.sub);
+  if (access?.status !== 'approved') return null;
   const meta = (c.user_metadata ?? {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
   return {
@@ -48,6 +55,7 @@ export const currentUser = cache(async (): Promise<SessionUser | null> => {
     email: str(c.email),
     name: str(meta.full_name) ?? str(meta.name),
     avatar: str(meta.avatar_url) ?? str(meta.picture),
+    isAdmin: access.isAdmin,
   };
 });
 

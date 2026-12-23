@@ -15,5 +15,5 @@ export async function GET(req: NextRequest) {
   const sb = await supabaseServer();
   const { data, error } = await sb.auth.exchangeCodeForSession(code);
   if (error || !data.user) return signInFailed(req, 'Sign-in failed. Please try again.');
-  return signInDone(req, data.user.id, safeNext(req.nextUrl.searchParams.get('next')));
+  return signInDone(req, sb, data.user, safeNext(req.nextUrl.searchParams.get('next')));
 }
